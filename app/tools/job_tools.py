@@ -1,34 +1,8 @@
-import psycopg2
 import psycopg2.extras
-import os
 import logging
-from dotenv import load_dotenv
-
-load_dotenv()
+from app.database import get_db_connection, release_db_connection
 
 logger = logging.getLogger(__name__)
-
-try:
-    db_pool = psycopg2.pool.ThreadedConnectionPool(1, 10, os.getenv("DATABASE_URL"))
-except Exception as e:
-    logger.error(f"Failed to create connection pool: {e}")
-    db_pool = None
-
-
-def get_db_connection():
-    """
-    Gets a connection from the pool.
-    Uses the same nigerian_jobs PostgreSQL vault from Month 1.
-    """
-    if not db_pool:
-        raise Exception("Database pool is not initialized")
-    return db_pool.getconn()
-
-
-def release_db_connection(conn):
-    """Returns a connection back to the pool."""
-    if db_pool and conn:
-        db_pool.putconn(conn)
 
 
 def search_jobs(location: str, limit: int = 5) -> list[dict]:
@@ -84,15 +58,15 @@ def get_latest_jobs(limit: int = 5) -> list[dict]:
         conn = get_db_connection()
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
             query = """
-            SELECT title, company, location, salary, job_url
-            FROM jobs
-            ORDER BY scraped_at DESC
-            LIMIT %s
-        """
-        cursor.execute(query, (limit,))
-        results = cursor.fetchall()
-        logger.info(f"get_latest_jobs() returned {len(results)} results")
-        return results
+                SELECT title, company, location, salary, job_url
+                FROM jobs
+                ORDER BY scraped_at DESC
+                LIMIT %s
+            """
+            cursor.execute(query, (limit,))
+            results = cursor.fetchall()
+            logger.info(f"get_latest_jobs() returned {len(results)} results")
+            return results
 
     except Exception as e:
         logger.error(f"get_latest_jobs error: {e}")
@@ -120,16 +94,16 @@ def get_jobs_by_keyword(keyword: str, limit: int = 10) -> list[dict]:
         conn = get_db_connection()
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
             query = """
-            SELECT title, company, location, salary, job_url
-            FROM jobs
-            WHERE LOWER(title) LIKE LOWER(%s)
-            ORDER BY scraped_at DESC
-            LIMIT %s
-        """
-        cursor.execute(query, (f"%{keyword}%", limit))
-        results = cursor.fetchall()
-        logger.info(f"get_jobs_by_keyword({keyword}) returned {len(results)} results")
-        return results
+                SELECT title, company, location, salary, job_url
+                FROM jobs
+                WHERE LOWER(title) LIKE LOWER(%s)
+                ORDER BY scraped_at DESC
+                LIMIT %s
+            """
+            cursor.execute(query, (f"%{keyword}%", limit))
+            results = cursor.fetchall()
+            logger.info(f"get_jobs_by_keyword({keyword}) returned {len(results)} results")
+            return results
 
     except Exception as e:
         logger.error(f"get_jobs_by_keyword error: {e}")

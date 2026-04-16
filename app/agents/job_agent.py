@@ -1,8 +1,9 @@
 import logging
-import json
 from dotenv import load_dotenv
 import google.generativeai as genai
 import os
+import time
+from google.api_core.exceptions import ResourceExhausted
 
 from app.tools.job_tools import (
     search_jobs,
@@ -65,7 +66,7 @@ def run_agent(user_message: str, conversation_history: list = None) -> str:
 
     # create the Gemini model with our tool declarations
     model = genai.GenerativeModel(
-        model_name="gemini-1.5-flash",
+        model_name="gemini-2.5-flash",
         system_instruction=SYSTEM_PROMPT,
         tools=[{"function_declarations": TOOL_DECLARATIONS}],
     )
@@ -74,9 +75,11 @@ def run_agent(user_message: str, conversation_history: list = None) -> str:
     chat = model.start_chat(history=conversation_history)
 
     logger.info(f"Agent received: {user_message}")
-
     # send the user message, Gemini thinks and may call tools
     response = chat.send_message(user_message)
+
+    if not response.candidates or not response.candidates[0].content.parts:
+        return "I couldn't process that request due to safety filters or an API error."
 
     # ---- AGENT LOOP ------------------------------------
     # Gemini may call multiple tools before giving a final answer.
@@ -125,9 +128,15 @@ def run_agent(user_message: str, conversation_history: list = None) -> str:
                 }
             )
 
-        response = chat.send_message(tool_results)
+        try:
+            response = chat.send_message(tool_results)
+        except ResourceExhausted:
+            logger.warning("Hit API rate limit! Sleeping for 12 seconds...")
+            print("API limit reached. Catching breath for 12 seconds...")
+            time.sleep(12)
+            response = chat.send_message(tool_results)
 
-    if iteration >= max_iterations:
+    if iteration >= max_iterations and tool_calls:
         logger.warning("Agent hit max iterations without a final answer.")
         return "I'm sorry, I couldn't figure that out in the time allowed."
 
